@@ -89,3 +89,25 @@ This expectation should report separate averages for FHIR and DirectTrust and co
 This test verifies that a provider-directory search for organizational providers carrying one or more Pharmacy NUCC taxonomy codes (NUCC grouping `3336*`) returns at least the complete set of pharmacy organizations present in the raw NPPES PUF. The NPD pharmacy-org set (Organizations whose `type.coding` carries a `3336*` code, keyed by NPI) must COVER the NPPES pharmacy-org set (entity type 2, taxonomy `3336*`).
 
 Reference data is loaded into `nppes_pharmacy_org(npi)` by `load_nppes_pharmacy.py` (`--puf <NPPES CSV>` for the real public PUF, or `--fixture` for tests). A shortfall (NPPES NPIs missing from NPD) beyond `max_pharmacy_shortfall` (default 0) fails the expectation and lists the missing NPIs.
+
+## Pharmacy organizations: identifiable and reachable
+NPDV-434 asks whether every NPPES pharmacy is in the NPD. These three tests, in `organization_expectations/validate_pharmacy_organizations.py`, ask what the NPD says about the pharmacies that are there. They use `nppes_pharmacy_org` when it is loaded and fall back to the organization name, which is an approximation. Each message says which one was used.
+
+- **Taxonomy code:** a pharmacy organization should carry a NUCC `3336*` code. Without one, a search by type cannot find it, and NPDV-434 has nothing to match.
+- **Contact path:** a pharmacy organization should list a phone, a fax or an active endpoint. This guards the fallback an application uses when there is no endpoint.
+- **Endpoint:** a share of pharmacy organizations should list an active FHIR or Direct endpoint. The 5% default is a starting point, not a standard. Prescriptions usually travel over NCPDP SCRIPT networks, so a missing endpoint is not always an error.
+
+Results on the public December 10, 2026 release, with pharmacies identified by name:
+
+| Test | Result | Outcome |
+| --- | --- | --- |
+| Taxonomy code | 0 of 62,660. No Organization in the file carries a `3336*` code | Fails |
+| Contact path | 62,629 of 62,660 | Passes |
+| Endpoint | 237 of 62,660 | Fails |
+
+## FHIR endpoint ownership
+`endpoint_expectations/validate_fhir_endpoint_owner.py` implements the first half of "Endpoint Ownership Validation" in `AI_Instructions/OtherTests.md`. An owner counts from either side of the link: `Endpoint.managingOrganization`, or another resource's `endpoint` element.
+
+On the December 10, 2026 release, 37,234 of 122,621 active FHIR endpoints (30.4%) have an owner. The test fails against its 95% default.
+
+Unit tests for both files use synthetic records and need no download: `python -m pytest tests`.
